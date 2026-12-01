@@ -22,11 +22,14 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { FullCalendarModule } from '@fullcalendar/angular';
 import { MatSelectModule } from '@angular/material/select';
+import { MatDialogModule } from '@angular/material/dialog';
+import { AgendaBlockModalComponent } from './agenda-block-modal.component';
+import { SpecialistScheduleModalComponent } from './specialist-schedule-modal.component';
 
 
 
 @NgModule({
-  declarations: [AppointmentComponent],
+  declarations: [AppointmentComponent, AgendaBlockModalComponent, SpecialistScheduleModalComponent],
   imports: [
     CommonModule,
     // TranslateModule,
@@ -51,7 +54,8 @@ import { MatSelectModule } from '@angular/material/select';
     IconModule,
     PageLayoutModule,
     AppointmentRoutingModule,
-    MatSelectModule
+    MatSelectModule,
+    MatDialogModule
   ],
   providers: []
 })

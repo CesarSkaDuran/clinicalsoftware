@@ -21,12 +21,12 @@
                      style="flex-grow: 2; width:100%">
                      <mat-label>Doctor</mat-label>
                      <mat-select formControlName="doctor">
-                         <mat-option (click)="setValorSeleccionado(' ')"
+                       <mat-option (click)="setValorSeleccionado(null)"
                            value=" ">
                           Todos
                          </mat-option>
-                       <mat-option *ngFor="let data of remisiones;" (click)="setValorSeleccionado(data.nombre)"
-                         [value]="data.nombre">
+                       <mat-option *ngFor="let data of remisiones;" (click)="setValorSeleccionado(data)"
+                         [value]="data.id">
                          {{data.nombre}} | {{data.especializacion}}
                        </mat-option>
 
@@ -47,6 +47,15 @@
               <div class="circle-dot red mr-2"></div> Cancelada</li>
           </ul>
           <button mat-flat-button color="primary" class="w-100 mt-3" (click)="openAppointmentModal()">NUEVA CITA</button>
+          <button mat-stroked-button color="warn" class="w-100 mt-2" (click)="startBlocking()" [disabled]="blockingMode">
+            BLOQUEAR HORARIO
+          </button>
+          <button mat-stroked-button color="primary" class="w-100 mt-2" (click)="openSpecialistScheduleModal()" [disabled]="!remisiones.length">
+            CONFIGURAR HORARIOS
+          </button>
+          <button mat-button class="w-100 mt-1" *ngIf="blockingMode" (click)="blockingMode = false">
+            Cancelar selección
+          </button>
         </div>
       </div>
       <div fxLayout="column" fxFlex>

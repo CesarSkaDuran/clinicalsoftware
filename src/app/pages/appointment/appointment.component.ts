@@ -21,6 +21,9 @@ import { MatSort } from '@angular/material/sort';
 import { AppointmentModalComponent } from 'src/app/modals/appointmentModal/appointment-modal.component';
 import { PageEvent } from '@angular/material/paginator';
 import { CalendarOptions, EventApi, FullCalendarComponent } from '@fullcalendar/angular';
+import { forkJoin } from 'rxjs';
+import { AgendaBlockModalComponent } from './agenda-block-modal.component';
+import { SpecialistScheduleModalComponent } from './specialist-schedule-modal.component';
 
 @Component({
   selector: 'app-appointment',
@@ -39,6 +42,8 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
 
   searchText = '';
   loadingRecords = false;
+  blockingMode = false;
+  selectedDoctorId: number = null;
 
   icMore = icMore;
   icEdit = icEdit;
@@ -64,6 +69,7 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
     editable: false,
     selectable: true,
     selectMirror: true,
+    select: this.calendarSelect.bind(this),
     eventOverlap: false,
     eventTimeFormat: {
       hour12: true,
@@ -119,6 +125,18 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
   }
 
   dateClick(event) {
+    if (this.blockingMode) {
+      const start = moment(event.date);
+      const allDay = event.allDay;
+      this.openAgendaBlockModal({
+        date: start.format('YYYY-MM-DD'),
+        start_time: allDay ? '00:00' : start.format('HH:mm'),
+        end_time: allDay ? '23:59' : start.clone().add(30, 'minutes').format('HH:mm'),
+        all_day: allDay
+      });
+      return;
+    }
+
     if (this.isClicked) {
       this.openAppointmentModal({date: event.date});
       this.isClicked = false;
@@ -131,6 +149,18 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
   }
 
   eventClick(event) {
+    if (event.event.extendedProps.agendaBlock) {
+      const block = event.event.extendedProps.agendaBlock;
+      if (confirm('¿Eliminar este bloqueo de agenda?')) {
+        const params = `id: ${block.id}, delete: 1`;
+        this.apiService.saveAgendaBlock(params, 'id').subscribe(
+          () => this.loadRecords(),
+          () => this._snackBar.open('No se pudo eliminar el bloqueo.', null, { duration: 4000 })
+        );
+      }
+      return;
+    }
+
     let match = this.rawEvents.filter((item) => {
       return item.id == event.event.id;
     });
@@ -168,6 +198,7 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
       (response: any) => {
         this.sending = false;
         this.remisiones = response.data.getDrRemision;
+        this.loadRecords();
         console.log('remision', this.remisiones)
         this._snackBar.open('Listado de Medicos Cargados', null, {
           duration: 4000
@@ -184,26 +215,31 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
       }
     );
   }
-  
+
   setValorSeleccionado(index) {
-    this.doctores = index;
-    this.filters.controls.search.setValue(index);
-    
+    this.selectedDoctorId = index ? Number(index.id) : null;
+    this.doctores = index ? index.nombre : ' ';
+    this.filters.controls.search.setValue(this.doctores);
+
   }
 
   loadRecords() {
-    console.log('loading records...');
-
     this.loadingRecords = true;
     const searchText = this.filters.value.search !== '' ? `search: "${this.filters.value.search}",` : `search: " ",`;
     const queryParams = `${searchText}`;
     const queryProps =
       'id, name, doctorRemision{id, nombre, especializacion}, company, value, date, time, end_time, phone_confirmation, email_confirmation, reason, payment_type, status, doctor{name}, patient{identification, name, phone, records{id,identification, patient{id, name, identification, civil_status, position, birth_date, address, phone, company, profile_url, partner_name, partner_profession, chat_id}, details{id, motive}, conclusion{id, diagnosis}, created_at}}';
 
-    this.apiService.getAppointments(queryParams, queryProps).subscribe(
-      (response: any) => {
-        console.log(response)
-        let responseData = response.data.appointments.map((appointment) => {
+    const blockParams = this.selectedDoctorId ? `remision_id: ${this.selectedDoctorId}` : '';
+    const blockProps = 'id, remision_id, date, start_time, end_time, reason';
+    forkJoin([
+      this.apiService.getAppointments(queryParams, queryProps),
+      this.apiService.getAgendaBlocks(blockParams, blockProps)
+    ]).subscribe(
+      (responses: any[]) => {
+        const appointments = responses[0].data.appointments;
+        const blocks = responses[1].data.agendaBlocks;
+        const responseData = appointments.map((appointment) => {
           return {
             id: appointment.id,
             date: moment(appointment.date + ' ' + appointment.time).format('YYYY-MM-DDTHH:mm'),
@@ -216,9 +252,25 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
           };
         });
 
-        this.rawEvents = response.data.appointments;
-        this.currentEvents = responseData;
-        this.calendarOptions.events = responseData;
+        const blockEvents = blocks.map(block => {
+          const doctor = this.remisiones.find(item => Number(item.id) === Number(block.remision_id));
+          return {
+            id: `block-${block.id}`,
+            title: `BLOQUEADO${doctor ? ' · ' + doctor.nombre : ''}${block.reason ? ' · ' + block.reason : ''}`,
+            start: moment(`${block.date} ${block.start_time}`).format('YYYY-MM-DDTHH:mm'),
+            end: moment(`${block.date} ${block.end_time}`).format('YYYY-MM-DDTHH:mm'),
+            backgroundColor: '#616161',
+            borderColor: '#424242',
+            eventDisplay: 'block',
+            agendaBlock: block
+          };
+        });
+
+        const events = responseData.concat(blockEvents);
+        this.rawEvents = appointments;
+        this.currentEvents = events as any;
+        this.calendarOptions.events = events;
+        this.loadingRecords = false;
       },
       error => {
         this.loadingRecords = false;
@@ -230,13 +282,84 @@ export class AppointmentComponent implements OnInit, AfterViewInit {
     );
   }
 
+  calendarSelect(selection: any) {
+    if (!this.blockingMode) {
+      return;
+    }
+
+    const date = moment(selection.start);
+    const end = moment(selection.end);
+    if (selection.allDay) {
+      end.subtract(1, 'day');
+    }
+
+    if (!date.isSame(end, 'day')) {
+      this._snackBar.open('Selecciona un rango dentro de un solo día.', null, { duration: 4000 });
+      this.calendarComponent.getApi().unselect();
+      return;
+    }
+
+    this.openAgendaBlockModal({
+      date: date.format('YYYY-MM-DD'),
+      start_time: selection.allDay ? '00:00' : date.format('HH:mm'),
+      end_time: selection.allDay ? '23:59' : moment(selection.end).format('HH:mm'),
+      all_day: selection.allDay
+    });
+    this.calendarComponent.getApi().unselect();
+  }
+
+  startBlocking() {
+    if (!this.selectedDoctorId) {
+      this._snackBar.open('Selecciona primero el doctor que deseas bloquear.', null, { duration: 4000 });
+      return;
+    }
+    this.blockingMode = true;
+    this._snackBar.open('Selecciona o arrastra sobre el horario que deseas bloquear.', null, { duration: 4000 });
+  }
+
+  openAgendaBlockModal(selection: any) {
+    this.blockingMode = false;
+    const dialogRef = this.dialog.open(AgendaBlockModalComponent, {
+      width: '520px',
+      data: {
+        ...selection,
+        remisionId: this.selectedDoctorId,
+        doctors: this.remisiones
+      }
+    });
+
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        this.loadRecords();
+      }
+    });
+  }
+
+  openSpecialistScheduleModal() {
+    const dialogRef = this.dialog.open(SpecialistScheduleModalComponent, {
+      width: '760px',
+      maxHeight: '90vh',
+      data: {
+        doctors: this.remisiones,
+        selectedDoctorId: this.selectedDoctorId
+      }
+    });
+
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        this.loadRecords();
+      }
+    });
+  }
+
   openAppointmentModal(appointment: any = null) {
     const dialogRef = this.dialog.open(AppointmentModalComponent, {
       width: '680px',
       height: '520px',
       maxHeight: '850px',
       data: {
-        appointment
+        appointment,
+        remisionId: this.selectedDoctorId
       }
     });
 

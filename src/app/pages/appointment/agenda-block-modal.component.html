@@ -1,0 +1,38 @@
+<h2 mat-dialog-title>Bloquear horario</h2>
+<mat-dialog-content>
+  <form [formGroup]="form" fxLayout="column">
+    <mat-form-field appearance="outline">
+      <mat-label>Doctor</mat-label>
+      <mat-select formControlName="remision_id" required>
+        <mat-option *ngFor="let doctor of data.doctors" [value]="doctor.id">
+          {{doctor.nombre}} | {{doctor.especializacion}}
+        </mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Fecha</mat-label>
+      <input matInput [matDatepicker]="datePicker" formControlName="date" required>
+      <mat-datepicker-toggle matSuffix [for]="datePicker"></mat-datepicker-toggle>
+      <mat-datepicker #datePicker></mat-datepicker>
+    </mat-form-field>
+    <mat-checkbox formControlName="all_day" (change)="setAllDay($event.checked)">Bloquear todo el día</mat-checkbox>
+    <div fxLayout="row" fxLayoutGap="16px" class="mt-3">
+      <mat-form-field appearance="outline" fxFlex>
+        <mat-label>Hora de inicio</mat-label>
+        <input matInput type="time" formControlName="start_time" required>
+      </mat-form-field>
+      <mat-form-field appearance="outline" fxFlex>
+        <mat-label>Hora de fin</mat-label>
+        <input matInput type="time" formControlName="end_time" required>
+      </mat-form-field>
+    </div>
+    <mat-form-field appearance="outline">
+      <mat-label>Motivo (opcional)</mat-label>
+      <input matInput formControlName="reason" maxlength="255">
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close [disabled]="sending">Cancelar</button>
+  <button mat-flat-button color="primary" (click)="save()" [disabled]="sending || !form.valid">Guardar bloqueo</button>
+</mat-dialog-actions>

@@ -1,0 +1,45 @@
+<h2 mat-dialog-title>Configuración de horarios</h2>
+<mat-dialog-content>
+  <mat-form-field appearance="outline" class="w-100">
+    <mat-label>Especialista</mat-label>
+    <mat-select [value]="selectedDoctorId" (selectionChange)="loadSchedule($event.value)" [disabled]="loading || saving">
+      <mat-option *ngFor="let doctor of data.doctors" [value]="doctor.id">
+        {{doctor.nombre}} | {{doctor.especializacion}}
+      </mat-option>
+    </mat-select>
+  </mat-form-field>
+
+  <mat-spinner *ngIf="loading" diameter="32"></mat-spinner>
+
+  <div *ngIf="selectedDoctorId && !loading">
+    <p *ngIf="selectedDoctor">Jornada de {{selectedDoctor.nombre}}</p>
+    <mat-checkbox [(ngModel)]="usesDefault">
+      Usar el horario general como base
+    </mat-checkbox>
+    <p class="text-secondary mt-2">
+      Si desactivas esta opción, podrás ajustar los días y horas de este especialista.
+    </p>
+
+    <div class="schedule-table">
+      <div class="schedule-row schedule-header">
+        <span>Día</span>
+        <span>Trabaja</span>
+        <span>Desde</span>
+        <span>Hasta</span>
+      </div>
+      <div class="schedule-row" *ngFor="let day of days; let i = index">
+        <span>{{weekdays[i].name}}</span>
+        <mat-checkbox [(ngModel)]="day.is_working" [disabled]="usesDefault"></mat-checkbox>
+        <input matInput type="time" [(ngModel)]="day.start_time" [disabled]="usesDefault || !day.is_working">
+        <input matInput type="time" [(ngModel)]="day.end_time" [disabled]="usesDefault || !day.is_working">
+      </div>
+    </div>
+  </div>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close [disabled]="saving">Cancelar</button>
+  <button mat-flat-button color="primary" (click)="save()" [disabled]="!selectedDoctorId || days.length !== 7 || loading || saving">
+    <span *ngIf="!saving">Guardar</span>
+    <mat-spinner *ngIf="saving" diameter="22"></mat-spinner>
+  </button>
+</mat-dialog-actions>

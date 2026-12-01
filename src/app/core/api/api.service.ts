@@ -46,6 +46,11 @@ const routes = {
   appointmentsPagination: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{appointmentsPagination(${context.params}){${context.properties}}}`,
   appointments: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{appointments(${context.params}){${context.properties}}}`,
   appointmentMonth: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{appointmentMonth(${context.params}){${context.properties}}}`,
+  agendaBlocks: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{agendaBlocks${context.params ? `(${context.params})` : ''}{${context.properties}}}`,
+  availableAppointmentSlots: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{availableAppointmentSlots(${context.params}){${context.properties}}}`,
+  specialistSchedule: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{specialistSchedule(${context.params}){${context.properties}}}`,
+  saveAgendaBlock: (context: GraphQLQueryContext) => `${prefix}/secret?query=mutation{saveAgendaBlock(${encodeURIComponent(context.params)}){${context.properties}}}`,
+  saveSpecialistSchedule: (context: GraphQLQueryContext) => `${prefix}/secret?query=mutation{saveSpecialistSchedule(${encodeURIComponent(context.params)}){${context.properties}}}`,
   patientCreationData: (context: GraphQLQueryContext) => `${prefix}/secret?query=query{patientCreationData(${context.params}){${context.properties}}}`,
   saveAppointment: (context: GraphQLQueryContext) => `${prefix}/secret?query=mutation{saveAppointment(${encodeURIComponent(context.params).replace(/%0A/g, '<br>')}){${context.properties}}}`,
   createAppointment: (context: GraphQLQueryContext) => `${prefix}/secret?query=mutation{createDoctorAppointment(${encodeURIComponent(context.params).replace(/%0A/g, '<br>')}){${context.properties}}}`,
@@ -340,7 +345,27 @@ export class ApiService {
   getAppointments(params: string, properties: string): Observable<object> {
     return this.makeQuery(routes.appointments, params, properties);
   }
-  
+
+  getAgendaBlocks(params: string, properties: string): Observable<object> {
+    return this.makeQuery(routes.agendaBlocks, params, properties);
+  }
+
+  getAvailableAppointmentSlots(params: string, properties: string): Observable<object> {
+    return this.makeQuery(routes.availableAppointmentSlots, params, properties);
+  }
+
+  getSpecialistSchedule(params: string, properties: string): Observable<object> {
+    return this.makeQuery(routes.specialistSchedule, params, properties);
+  }
+
+  saveAgendaBlock(params: string, properties: string): Observable<object> {
+    return this.makeQuery(routes.saveAgendaBlock, params, properties);
+  }
+
+  saveSpecialistSchedule(params: string, properties: string): Observable<object> {
+    return this.makeQuery(routes.saveSpecialistSchedule, params, properties);
+  }
+
   getAppointmentMonth(params: string, properties: string): Observable<object> {
     return this.makeQuery(routes.appointmentMonth, params, properties);
   }

@@ -36,6 +36,7 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
         time: new FormControl('', [Validators.required]),
         // type: new FormControl('1', [Validators.required]),
         end_time: new FormControl('', [Validators.required]),
+        duration_minutes: new FormControl(60, [Validators.required, Validators.min(5), Validators.max(480)]),
         reason: new FormControl('', []),
         remision_id: new FormControl('', []),
         // payment_type: new FormControl('', []),
@@ -51,6 +52,10 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
     @ViewChild('singleSelect', { static: true }) singleSelect: MatSelect;
 
     protected _onDestroy = new Subject<void>();
+    availableSlots: any[] = [];
+    loadingAvailability = false;
+    availabilityError = false;
+    private availabilityRequestId = 0;
 
     constructor(
         public dialogRef: MatDialogRef<AppointmentModalComponent>,
@@ -93,18 +98,26 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
         console.log(this.data.appointment);
         this.drRemision()
         if (this.data.appointment) {
+            const appointmentDate = this.data.appointment.date || new Date();
+            const appointmentDuration = this.data.appointment.time && this.data.appointment.end_time
+                ? Math.max(5, moment(`${moment(appointmentDate).format('YYYY-MM-DD')} ${this.data.appointment.end_time}`)
+                    .diff(moment(`${moment(appointmentDate).format('YYYY-MM-DD')} ${this.data.appointment.time}`), 'minutes'))
+                : 60;
             this.obs.setValue({
                 id: this.data.appointment.id ? this.data.appointment.id : null,
                 patient: this.data.appointment.app_user_id ? this.data.appointment.app_user_id : null,
-                date: this.data.appointment.date ? this.data.appointment.date : new Date(),
+                date: appointmentDate,
                 // value: this.data.appointment.value ? parseInt(this.data.appointment.value, 10) : null,
                 time: this.data.appointment.time ? this.data.appointment.time : null,
                 // type: this.data.appointment.type ? this.data.appointment.type : '1',
                 end_time: this.data.appointment.end_time ? this.data.appointment.end_time : null,
+                duration_minutes: appointmentDuration,
                 reason: this.data.appointment.reason ? this.data.appointment.reason : null,
                 // payment_type: this.data.appointment.payment_type ? this.data.appointment.payment_type.toString() : null,
                 status: this.data.appointment.status ? this.data.appointment.status.toString() : null,
-                remision_id: this.data.appointment.doctorRemision?.id ? this.data.appointment.doctorRemision?.id.toString() : null,
+                remision_id: this.data.appointment.doctorRemision?.id
+                    ? this.data.appointment.doctorRemision.id.toString()
+                    : (!this.data.appointment.id && this.data.remisionId ? this.data.remisionId.toString() : null),
             });
 
             if (this.data.appointment.id) {
@@ -112,6 +125,9 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
                 this.editing = true;
             }
         } else {
+            if (this.data.remisionId) {
+                this.obs.controls.remision_id.setValue(this.data.remisionId.toString());
+            }
             // this.obs.controls.date.setValue(new Date());
             // this.obs.controls.value.setValue(this.coreService.currentUser.doctor.in_place_price);
         }
@@ -124,9 +140,79 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
             .subscribe(() => {
                 this.filterPatients();
             });
+
+        this.obs.controls.remision_id.valueChanges
+            .pipe(takeUntil(this._onDestroy))
+            .subscribe(() => this.loadAvailableSlots());
+        this.obs.controls.date.valueChanges
+            .pipe(takeUntil(this._onDestroy))
+            .subscribe(() => this.loadAvailableSlots());
+        this.obs.controls.duration_minutes.valueChanges
+            .pipe(takeUntil(this._onDestroy))
+            .subscribe(() => this.loadAvailableSlots());
+
+        if (!this.editing) {
+            this.loadAvailableSlots();
+        }
     }
 
     ngAfterViewInit() { }
+
+    get selectedDoctorName() {
+        const doctor = this.remisiones.find(item => Number(item.id) === Number(this.obs.controls.remision_id.value));
+        return doctor ? doctor.nombre : '';
+    }
+
+    loadAvailableSlots() {
+        const requestId = ++this.availabilityRequestId;
+        this.availableSlots = [];
+        this.availabilityError = false;
+        this.loadingAvailability = false;
+
+        if (this.editing) {
+            return;
+        }
+
+        const remisionId = Number(this.obs.controls.remision_id.value);
+        const date = this.obs.controls.date.value;
+        const duration = Number(this.obs.controls.duration_minutes.value);
+        if (!remisionId || !date || !moment(date).isValid() || duration < 5 || duration > 480) {
+            this.obs.controls.time.setValue(null);
+            this.obs.controls.end_time.setValue(null);
+            return;
+        }
+
+        this.obs.controls.time.setValue(null);
+        this.obs.controls.end_time.setValue(null);
+        const params = `remision_id: ${remisionId}, date: "${moment(date).format('YYYY-MM-DD')}", duration_minutes: ${duration}`;
+        this.loadingAvailability = true;
+
+        this.apiService.getAvailableAppointmentSlots(params, 'start_time, end_time').subscribe(
+            (response: any) => {
+                if (requestId !== this.availabilityRequestId) {
+                    return;
+                }
+                this.loadingAvailability = false;
+                this.availableSlots = response.data.availableAppointmentSlots;
+            },
+            () => {
+                if (requestId !== this.availabilityRequestId) {
+                    return;
+                }
+                this.loadingAvailability = false;
+                this.availabilityError = true;
+            }
+        );
+    }
+
+    selectAvailableSlot(startTime: string) {
+        const slot = this.availableSlots.find(item => item.start_time === startTime);
+        if (!slot) {
+            return;
+        }
+        this.obs.controls.time.setValue(slot.start_time);
+        this.obs.controls.end_time.setValue(slot.end_time);
+    }
 
     onTypeChange(selectedType) {
 
@@ -166,18 +252,20 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
 
         console.log(data);
 
-        const id = this.data.appointment ? `id: ${data.id},` : '';
-        const name = this.data.appointment ? '' : `name: "${data.patient.name}",`;
-        const patient_id = this.data.appointment ? '' : `patient_id: ${data.patient.id},`;
-        const type = data.type !== '' ? `type: ${1},` : 1;
-        const value = data.value !== '' ? `value: "${0}",` : "0";
-        const date = data.date !== '' ? `date: "${moment(data.date).format('YYYY-MM-DD')}",` : '';
-        const time = data.time !== '' ? `time: "${data.time}",` : '';
-        const end_time = data.end_time !== '' ? `end_time: "${data.end_time}",` : '';
-        const reason = data.reason !== '' ? `reason: "${data.reason}",` : '';
-        const status = data.status !== '' ? `status: ${data.status},` : '';
-        const remision_id = data.remision_id !== '' ? `remision_id: ${data.remision_id},` : '';
-        const paymenType = data.payment_type !== '' ? `payment_type: ${1},` : 1;
+        const editing = !!(this.data.appointment && this.data.appointment.id);
+        const changed = (name: string) => !editing || this.obs.controls[name].dirty;
+        const id = editing ? `id: ${data.id},` : '';
+        const name = editing ? '' : `name: ${JSON.stringify(data.patient.name)},`;
+        const patient_id = editing ? '' : `patient_id: ${data.patient.id},`;
+        const type = editing ? '' : `type: ${1},`;
+        const value = editing ? '' : `value: "${0}",`;
+        const date = changed('date') && data.date ? `date: "${moment(data.date).format('YYYY-MM-DD')}",` : '';
+        const time = changed('time') && data.time ? `time: "${data.time}",` : '';
+        const end_time = changed('end_time') && data.end_time ? `end_time: "${data.end_time}",` : '';
+        const reason = `reason: ${JSON.stringify(data.reason || '')},`;
+        const status = data.status ? `status: ${data.status},` : '';
+        const remision_id = changed('remision_id') && data.remision_id ? `remision_id: ${data.remision_id},` : '';
+        const paymenType = editing ? '' : `payment_type: ${1},`;
 
         const queryParams = `${id} ${name} ${remision_id} ${value} ${type} ${date} ${time} ${end_time} ${reason} ${patient_id} ${paymenType} ${status}`;
         const queryProps = 'id, name, company, date, end_time, reason, payment_type, value, time, type';
@@ -194,9 +282,10 @@ export class AppointmentModalComponent implements OnInit, AfterViewInit, OnDestr
             },
             error => {
                 this.sending = false;
-                this.snackBar.open('Error.', null, {
-                    duration: 4000
-                });
+                const message = error && error.message
+                    ? String(error.message).replace(/^Error:\s*/, '')
+                    : 'No se pudo guardar la cita.';
+                this.snackBar.open(message, null, { duration: 5000 });
 
                 console.log(error);
             }
