@@ -1,7 +1,7 @@
 <div fxLayout="column" fxLayoutAlign="start stretch">
   <h2 mat-dialog-title class="title text-black-600">Cita</h2>
 </div>
-<mat-dialog-content style="height: 520px; max-height: 70vh;">
+<mat-dialog-content style="height: 390px;">
    <form fxLayout="column" fxLayout.gt-xs="row" fxFlex.gt-xs [formGroup]="obs">
     <div fxLayout="column" fxFlex.gt-xs class="p-3">
       <div fxLayout="row" fxLayoutAlign="start center" class="mb-4" [hidden]="showOnlyName">
@@ -88,32 +88,13 @@
         <input matInput type="number" min="0" placeholder="..." formControlName="value" required />
       </mat-form-field> -->
   
-      <mat-form-field *ngIf="!editing" appearance="outline" class="mb-4 bold-form" floatLabel="always">
-        <mat-label>Duración de la cita (minutos)</mat-label>
-        <input matInput type="number" min="5" max="480" step="5" formControlName="duration_minutes" required>
-      </mat-form-field>
-      <mat-form-field *ngIf="!editing" appearance="outline" class="mb-4 bold-form" floatLabel="always">
-        <mat-label>Hora disponible{{selectedDoctorName ? ' · ' + selectedDoctorName : ''}}</mat-label>
-        <mat-select formControlName="time" required
-          [disabled]="loadingAvailability || !availableSlots.length"
-          (selectionChange)="selectAvailableSlot($event.value)">
-          <mat-option *ngFor="let slot of availableSlots" [value]="slot.start_time">
-            {{slot.start_time}} - {{slot.end_time}}
-          </mat-option>
-        </mat-select>
-        <mat-hint *ngIf="loadingAvailability">Consultando disponibilidad...</mat-hint>
-        <mat-hint *ngIf="!loadingAvailability && !availableSlots.length && !availabilityError">
-          {{selectedDoctorName && obs.controls.date.value ? 'No hay horarios disponibles en esta fecha.' : 'Selecciona especialista y fecha para ver horarios.'}}
-        </mat-hint>
-        <mat-hint *ngIf="availabilityError">No se pudo consultar la disponibilidad.</mat-hint>
-      </mat-form-field>
-      <mat-form-field *ngIf="editing" appearance="outline" class="mb-4 bold-form" floatLabel="always">
+      <mat-form-field appearance="outline" class="mb-4 bold-form" floatLabel="always">
         <mat-label>Hora Inicio</mat-label>
         <input matInput type="time" placeholder="..." formControlName="time" />
       </mat-form-field>
       <mat-form-field appearance="outline" class="mb-4 bold-form" floatLabel="always">
         <mat-label>Hora Fin</mat-label>
-        <input matInput type="time" placeholder="..." formControlName="end_time" [readonly]="!editing" />
+        <input matInput type="time" placeholder="..." formControlName="end_time" />
       </mat-form-field>
     </div>
    </form>
